@@ -21,10 +21,14 @@ bool endsWithJson(const std::string& name) {
 
 std::vector<std::string> availableStudies() {
   std::vector<std::string> paths;
-  if (!Storage.exists(NUMBERS_DIR)) return paths;
+  auto dir = Storage.open(NUMBERS_DIR);
+  if (!dir || !dir.isDirectory()) return paths;
   std::vector<std::pair<int, std::string>> numbered;
-  for (const auto& entry : Storage.listFiles(NUMBERS_DIR)) {
-    const std::string name(entry.c_str());
+  char nameBuffer[128];
+  for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
+    if (entry.isDirectory()) continue;
+    entry.getName(nameBuffer, sizeof(nameBuffer));
+    const std::string name(nameBuffer);
     if (!endsWithJson(name)) continue;
     // Filenames are "<n>.json" by convention; sort numerically so 6, 7, 12, 40
     // list in study order rather than lexically (which would put "12" before
@@ -32,6 +36,7 @@ std::vector<std::string> availableStudies() {
     const int n = std::atoi(name.c_str());
     numbered.emplace_back(n, std::string(NUMBERS_DIR) + "/" + name);
   }
+  dir.close();
   std::sort(numbered.begin(), numbered.end());
   for (auto& pair : numbered) paths.push_back(std::move(pair.second));
   return paths;

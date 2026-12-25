@@ -119,14 +119,7 @@ void BibleReaderActivity::persistPosition() const {
   BIBLE_READING_STATE.save(books[currentBookIndex].name, currentChapter, currentPageIndex);
 }
 
-bool BibleReaderActivity::isCenterColumnTap() const {
-  if (!mappedInput.hasTouch() || SETTINGS.showReaderMenu != CrossPointSettings::READER_MENU_TAP) return false;
-  int x = 0;
-  int y = 0;
-  if (!mappedInput.wasScreenTapped(x, y)) return false;
-  const int zoneWidth = renderer.getScreenWidth() / 3;
-  return x >= zoneWidth && x < renderer.getScreenWidth() - zoneWidth;
-}
+bool BibleReaderActivity::isCenterColumnTap() const { return ReaderUtils::isTouchMenuTap(renderer, mappedInput); }
 
 bool BibleReaderActivity::handleFormatInput() {
   // The hub's row (Select Book, Search, ...) opens on top once the reader has loaded.

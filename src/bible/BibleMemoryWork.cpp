@@ -34,11 +34,16 @@ int Lesson::verseCount() const {
 
 std::vector<std::string> availableCourses() {
   std::vector<std::string> paths;
-  if (!Storage.exists(COURSE_DIR)) return paths;
-  for (const auto& entry : Storage.listFiles(COURSE_DIR)) {
-    const std::string name(entry.c_str());
+  auto dir = Storage.open(COURSE_DIR);
+  if (!dir || !dir.isDirectory()) return paths;
+  char nameBuffer[128];
+  for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
+    if (entry.isDirectory()) continue;
+    entry.getName(nameBuffer, sizeof(nameBuffer));
+    const std::string name(nameBuffer);
     if (endsWithJson(name)) paths.push_back(std::string(COURSE_DIR) + "/" + name);
   }
+  dir.close();
   return paths;
 }
 

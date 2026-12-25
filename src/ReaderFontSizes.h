@@ -30,9 +30,17 @@ inline constexpr uint8_t BUILTIN_READER_POINT_SIZES[] = {12, 14, 16, 18};
 
 // Selects a built-in size without loading it; returns 0 for other font families.
 inline int builtinReaderFontVariant(const int fontId, const float scale) {
+#ifdef OMIT_FONTS
+  // CrossLight: only Noto Sans 14 is registered in flash under OMIT_FONTS, so
+  // this must match BUILTIN_READER_POINT_SIZES's single-entry list above.
+  static constexpr int FAMILIES[][std::size(BUILTIN_READER_POINT_SIZES)] = {
+      {NOTOSANS_14_FONT_ID},
+  };
+#else
   static constexpr int FAMILIES[][std::size(BUILTIN_READER_POINT_SIZES)] = {
       {NOTOSANS_12_FONT_ID, NOTOSANS_14_FONT_ID, NOTOSANS_16_FONT_ID, NOTOSANS_18_FONT_ID},
   };
+#endif
   for (const int* family : FAMILIES) {
     const int* end = family + std::size(BUILTIN_READER_POINT_SIZES);
     const int* base = std::find(family, end, fontId);
