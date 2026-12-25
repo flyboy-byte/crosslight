@@ -1,3 +1,50 @@
+## ▶ RESUME HERE (anchor, 2026-12-24): self-aware upstream rebase, firmware + simulator both building clean
+
+Logan: "self aware rebase of crosslight and the accompanying simulator ... keep my flavor and my stuff
+I've all added, while using upstream ... we don't break my intent." Approved to execute autonomously,
+with one standing rule still in force: removing/gutting a CrossLight-specific feature to match upstream
+needs Logan's call first. Nothing in this rebase needed that call -- every fix below was either a merge
+conflict resolved in CrossLight's favor where the two diverged, or a mechanical HAL/API stub addition.
+
+**Merge** (`crosslight` repo, commits `c35cb641` merge + `fa836abd` fixups): `git merge origin/develop`,
+330 commits of upstream CrossPoint reader-core work. 15 files conflicted --
+`SettingsList.h/.cpp`, `ActivityManager.h/.cpp`, `HomeActivity.h/.cpp`, `FileBrowserActivity.cpp`,
+`SettingsActivity.h/.cpp`, `CoverGridHomeUi.cpp`, `listIcons.h/.manifest`, `main.cpp`, `README.md`,
+`SdCardFontSystem.cpp` -- all resolved keeping CrossLight's own screens/features and layering upstream's
+reader-core changes underneath. `freeink-sdk` submodule updated; new `dessen` submodule (RV32IM sandboxed
+app runtime) added, not yet used by CrossLight. `CLAUDE.md` added in this pass too.
+
+**Post-merge firmware fixups** (`fa836abd`, x4pro only): `OMIT_FONTS`'s `FAMILIES` array needed its own
+branch sized to match the 1-entry `BUILTIN_READER_POINT_SIZES` under that flag (`ReaderFontSizes.h`);
+`BibleReaderActivity::isCenterColumnTap()` moved off the removed single-toggle reader-menu setting onto
+`ReaderUtils::isTouchMenuTap()`, the new `tap_zones` grid system's entry point; `BibleMemoryWork.cpp` /
+`BibleNumbers.cpp` rewritten off the removed `HalStorage::listFiles()` onto manual `openNextFile()`
+iteration, matching `FileBrowserActivity.cpp`'s existing pattern.
+
+**Simulator** (`simulator/` nested repo, commit `5b40a1f`, separate git history/remote
+`flyboy-byte/crosslight-simulator`): the HAL surface the merge pulled in outgrew the simulator's stubs in
+~20 places -- new `BoardConfig` fields/enum (`InputStyle`, `input.back/.power`, `Tma525c`,
+`bottomCornerRadius`, `statusBarOffsetY`, `FREEINK_DEVICE_PICCO`), new `HalDisplay`/`HalGPIO`/
+`HalPowerManager`/`HalStorage`/`HalClock` methods, a real `Print::write(const char*)` overload
+`ChunkedReply` needed, a one-shot `mbedtls_sha256()` wrapper, a `WebServer` middleware chain
+(`Middleware.h` + `addMiddleware`/`_currentClientWrite`/upload callbacks, mirroring arduino-esp32's
+real API) for `CrossPointWebServer.cpp`'s captive-portal redirect, `WebSocketsServer::clientIsConnected/
+disconnect`, a new `lwip/sockets.h` shim (plain POSIX socket calls upstream's UDP discovery feature
+needs), a new `Network.h` shim (`Network.hostByName()` via `getaddrinfo`, used by freeink-sdk's
+`SecureClient` for TLS DNS resolution), and `FreeRTOS`'s `StaticSemaphore_t`/
+`xSemaphoreCreateMutexStatic` (sim has no static-allocation constraint, so it just behaves like the
+dynamic version). Full list and reasoning: `simulator` repo's commit `5b40a1f` message.
+
+**Verified**: host tests 1583/1583 pass; `pio run -e x4pro` builds (5,108,176 B firmware.bin, flash 61.3%,
+RAM 35.0%); `pio run -e simulator_x4_pro` builds and links clean. Device hardware NOT yet tested (no
+wired flash this session) -- the usual simulator caveat applies doubly here: no radio, no real e-ink
+timing/sleep current/PSRAM behavior, and the HAL stubs above are host-side approximations (several
+documented above as "returns false / sim-wide default" rather than a faithful reimplementation).
+
+Not yet done: a real device flash + smoke test of the merged firmware; exercising the simulator's new
+WebServer middleware/CrossPointWebServer paths interactively (built clean, not yet click-tested);
+deciding whether/how to use the new `dessen` submodule (pulled in by the merge, currently inert).
+
 ## ▶ UPDATE 2026-10-21: release 26.10.21 (NOT hardware-verified)
 Logan reported: Claude Panel via phone waited 30 s then "Phone not connected" while Ask Claude via phone worked (so the link works;
 cause UNCONFIRMED, likely Android's autoConnect backoff up to 120 s per extraction); Wi-Fi find/connect is slow; icons missing
@@ -70,7 +117,7 @@ Still pending: the rest of docs/ble_glucose_hardware_test.md (Part B), and pingi
 
 # PLAN.md
 
-## ▶ RESUME HERE (anchor, 2026-10-18 late: 26.10.16 released, awaiting the first hardware test)
+## ▶ Previous anchor (2026-10-18 late: 26.10.16 released, awaiting the first hardware test)
 
 **Where things stand.** Release **26.10.16** is published (tag on `08d2dc28`, asset
 `crosslight-26.10.16-x4pro.bin`, latest on `flyboy-byte/crosslight`; its notes say "not yet tested on the
