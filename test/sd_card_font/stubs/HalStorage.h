@@ -7,6 +7,7 @@
 
 inline std::vector<uint8_t> sdFontTestFile;
 inline size_t sdFontTestReads = 0;
+inline size_t sdFontTestReadEnd = 0;  // furthest file offset read
 
 struct SdFontTestEsp {
   size_t largestBlock = 200 * 1024;
@@ -28,9 +29,11 @@ class HalFile {
     std::memcpy(output, sdFontTestFile.data() + position_, count);
     position_ += count;
     sdFontTestReads++;
+    sdFontTestReadEnd = std::max(sdFontTestReadEnd, position_);
     return static_cast<int>(count);
   }
   void close() { opened_ = false; }
+  size_t fileSize() const { return sdFontTestFile.size(); }
   void open() {
     opened_ = true;
     position_ = 0;

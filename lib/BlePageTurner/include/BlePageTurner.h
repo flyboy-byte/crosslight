@@ -93,6 +93,7 @@ enum class Why : uint8_t {
   Ok,
   Off,             // the user turned the page turner off
   NotReading,      // no book in front
+  NoBond,          // no remote chosen: nothing the radio could link to
   PageNotShown,    // the book has not painted its page yet
   Indexing,        // the book still builds its index and needs the heap
   BuildNeedsHeap,  // a starved chapter build stopped the radio until its page is shown
@@ -218,7 +219,6 @@ void scan(uint32_t durationMs);
 // Pairs (or connects) this remote. It becomes the chosen one only once it links (service()); a
 // pairing that fails leaves the choice as it was.
 bool pair(const char* addr, const char* name);
-void disconnect();
 // Forgets the bond, its button table and, if it was the chosen remote, the choice.
 // True when the Config changed (the host saves it).
 bool forget(const char* addr);

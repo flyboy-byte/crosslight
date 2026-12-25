@@ -4,10 +4,11 @@
 #include <GfxRenderer.h>
 #include <gtest/gtest.h>
 
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "test/ScopedTempDir.h"
 
 namespace {
 
@@ -95,6 +96,30 @@ TEST(KoreanLineBreaking, HyphenationOnSplitsBetweenDigitAndHangul) {
   EXPECT_EQ(wordsOf(lines), expected);
 }
 
+TEST(KoreanLineBreaking, MixedScriptsKeepBoundariesTouchingHangulTogether) {
+  const auto lines = layout({"ab中가나國cd文"}, false, 300);
+  const std::vector<std::vector<std::string>> expected{{"ab", "中가나國", "cd", "文"}};
+  EXPECT_EQ(wordsOf(lines), expected);
+}
+
+TEST(KoreanLineBreaking, ExplicitHyphensBeforeFirstCjkCharacterRemainBreaks) {
+  const auto lines = layout({"ab-cd가-나中"}, false, 300);
+  const std::vector<std::vector<std::string>> expected{{"ab-", "cd가-", "나中"}};
+  EXPECT_EQ(wordsOf(lines), expected);
+}
+
+TEST(KoreanLineBreaking, LatinHyphenRunsKeepTheNonCjkPath) {
+  const auto lines = layout({"ab--cd"}, false, 300);
+  const std::vector<std::vector<std::string>> expected{{"ab--", "cd"}};
+  EXPECT_EQ(wordsOf(lines), expected);
+}
+
+TEST(KoreanLineBreaking, CombiningMarksAndCjkPunctuationStayAttached) {
+  const auto lines = layout({"（中）文\xCC\x81字"}, false, 300);
+  const std::vector<std::vector<std::string>> expected{{"（中）", "文\xCC\x81", "字"}};
+  EXPECT_EQ(wordsOf(lines), expected);
+}
+
 TEST(ClippingAnchors, SourceCoverageSurvivesWrappingAndHyphenation) {
   Hyphenator::setPreferredLanguage("ko");
   GfxRenderer renderer;
@@ -172,7 +197,8 @@ TEST(ClippingAnchors, NfcFocusSegmentsKeepOriginalOffsets) {
 TEST(ClippingAnchors, NfcHyphenationMarksSurviveCacheRoundTrip) {
   Hyphenator::setPreferredLanguage("en");
   GfxRenderer renderer;
-  const auto path = (std::filesystem::temp_directory_path() / "crosspoint-nfc-hyphens.bin").string();
+  const ScopedTempDir tempDir;
+  const auto path = tempDir.path() / "nfc-hyphens.bin";
   for (const bool focus : {false, true}) {
     BlockStyle style;
     style.textIndentDefined = true;
@@ -202,7 +228,6 @@ TEST(ClippingAnchors, NfcHyphenationMarksSurviveCacheRoundTrip) {
     EXPECT_EQ(previousEnd, 110u);
     EXPECT_GT(hyphens, 0u);
   }
-  std::filesystem::remove(path);
 }
 
 TEST(ClippingAnchors, DenseNfdHangulSurvivesChunkRetirement) {

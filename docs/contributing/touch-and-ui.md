@@ -4,7 +4,7 @@ CrossPoint runs on touch devices (Seeed Sticky, M5Paper, M5Stack PaperMono, Lily
 
 **There is one supported way to build a new screen: FreeInkUI, hosted through the firmware base classes below.** Touch hit-testing, tap highlighting, long-press, swipe scrolling, and button focus navigation all come from the shared stack; you never hand-roll coordinate math.
 
-The old bridge helpers (`rowTouch`, `colTouch`, `wasTapInRect`, manual rect `contains()` checks) are legacy. They survive only for the two remaining hand-rolled surfaces (the theme-driven home screen and the reader page) and must not appear in new code. PRs that add new uses will be asked to convert.
+The old bridge helpers (`rowTouch`, `colTouch`, manual rect `contains()` checks) are legacy. They survive only for the two remaining hand-rolled surfaces (the theme-driven home screen and the reader page) and must not appear in new code. PRs that add new uses will be asked to convert.
 
 ---
 
@@ -15,8 +15,7 @@ The old bridge helpers (`rowTouch`, `colTouch`, `wasTapInRect`, manual rect `con
 | A single list of rows | subclass `UiListActivity` | [`LanguageSelectActivity`](../../src/activities/settings/LanguageSelectActivity.cpp) (minimal), [`FileBrowserActivity`](../../src/activities/home/FileBrowserActivity.cpp) (long-press and lazy rows) |
 | Tabbed lists | subclass `UiTabListActivity` | [`SettingsActivity`](../../src/activities/settings/SettingsActivity.cpp) |
 | Custom FUI layout (sliders, prompts, state machines) | inherit `UiAppHost` directly | [`EpubReaderPercentSelectionActivity`](../../src/activities/reader/EpubReaderPercentSelectionActivity.cpp), [`WifiSelectionActivity`](../../src/activities/network/WifiSelectionActivity.cpp) |
-| A modal picker or confirm inside a legacy activity | `OptionPopup` (or push `ConfirmationActivity`) | [`OtaUpdateActivity`](../../src/activities/settings/OtaUpdateActivity.cpp) |
-| A Yes/No prompt inside a FUI screen | build `fui::optionDialog` into the screen | `WifiSelectionActivity::buildPromptDialog` |
+| A modal picker or confirm inside any activity | `OptionPopup` (or push `ConfirmationActivity`) | [`OtaUpdateActivity`](../../src/activities/settings/OtaUpdateActivity.cpp), `WifiSelectionActivity::showForgetPrompt` |
 
 All of these paths route input through the same SDK interaction table, so touch and physical buttons fire the same actions with no per-screen coordinate code.
 
@@ -57,12 +56,13 @@ class MyListActivity final : public UiListActivity {
   }
 
   void buildScreen(UiScreen& screen) override {
-    // set content margin from the theme safe area, then:
-    fui::ListProps props;
+    // If the screen can rotate, use safeAreaContentMargin(renderer) and draw the
+    // header in UITheme's getHeaderRect().
+    screen.setContentMarginFromScreen(fullWidthContentMargin());
+    fui::ListProps props = makeListProps();  // touch only; physical buttons stay in the base loop
     props.items = rows.data();
     props.count = rows.size();
     props.action = ACTION_ROW;
-    props.inputMask = fui::InputTouch;  // physical buttons stay in the base loop
     syncListViewport(screen, props);    // selection/viewport handoff, always right before list()
     screen.list(props);
   }
@@ -111,13 +111,14 @@ One exception to "always go through a host": `KeyboardEntryActivity` drives the 
 
 ## Global gestures: do not reimplement these
 
-Three gestures are handled once, for every screen. Activities must not add their own edge-swipe handling:
+Four gestures are handled once, outside the activities. Activities must not add their own edge-swipe handling:
 
 | Gesture | Trigger | Where it is handled |
 |---|---|---|
 | Back | Right-swipe starting in the left 25% of the screen | Folded into `Button::Back`, so the existing `wasPressed(Button::Back)` in your activity already fires |
 | Home | Up-swipe starting in the bottom 14% | `ActivityManager::loop()`; pops to Home (activities can override via `handleHomeGesture()`) |
 | Menu | Down-swipe starting in the top 14% | Activities that have a menu check `wasMenuGesture()` themselves (the reader does this) |
+| Frontlight level | Vertical slide inside the left or right 8%, starting outside the top and bottom 14% (reading screens, on devices with a frontlight) | `ActivityManager::loop()` through `EdgeLightSlide`; the activity keeps running and sees the contact as released. It runs only where the current activity's `isReaderActivity()` is true; screens opened over the reader, such as clip selection, keep their own edge drags |
 
 Because the back gesture arrives as `Button::Back`, most button-era activities gain back-swipe support with zero changes.
 
@@ -130,7 +131,6 @@ Because the back gesture arrives as `Button::Back`, most button-era activities g
 | Helper | Status |
 |---|---|
 | `wasScreenTapped` / `wasScreenTouchDown` / `isScreenTouchHeld` | Consumed by the FUI snapshot builder. Direct use only in the two legacy surfaces |
-| `wasTapInRect(x, y, w, h)` | Legacy one-off hit test |
 | `rowTouch` / `colTouch` | Legacy row/column band math. Sole remaining user: `HomeActivity` (theme-driven layout) |
 | `wasSwipe()` | Raw swipe direction, for behavior beyond the global gestures (reader page turns) |
 | `hasTouch()` | Still fine anywhere: gate touch-only chrome (on-screen Cancel/OK pairs) on it |
@@ -154,6 +154,8 @@ profile. CrossPoint's CI and release workflows currently cover:
 | Xteink X4 Classic | `x4c` | ESP32-S3 |
 | M5Stack Paper Mono | `papermono` | ESP32-S3 |
 | Metalio E-Ink 4 | `metalio_eink4` | ESP32-S3 |
+| Onyx BOOX Picco | `picco` | ESP32-S3 |
+| Waveshare ESP32-S3-ePaper-3.97 | `ws397` | ESP32-S3 |
 
 Build with `pio run -e <environment>`. X3 and X4 share a binary with runtime
 board selection; different MCU families require separate binaries. Check the

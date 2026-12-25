@@ -19,10 +19,14 @@
 #define CROSSPOINT_BOARD_NAME "papermono"
 #elif FREEINK_DEVICE_STICKY
 #define CROSSPOINT_BOARD_NAME "sticky"
+#elif FREEINK_DEVICE_WS397
+#define CROSSPOINT_BOARD_NAME "ws397"
 #elif FREEINK_DEVICE_M5PAPER
 #define CROSSPOINT_BOARD_NAME "m5paper"
 #elif FREEINK_DEVICE_EEGO_A4
 #define CROSSPOINT_BOARD_NAME "eego_a4"
+#elif FREEINK_DEVICE_PICCO
+#define CROSSPOINT_BOARD_NAME "picco"
 #elif FREEINK_DEVICE_MURPHY_M4
 #define CROSSPOINT_BOARD_NAME "murphy_m4"
 #elif FREEINK_DEVICE_LILYGO
@@ -33,6 +37,8 @@
 #define CROSSPOINT_BOARD_NAME "murphy"
 #elif FREEINK_DEVICE_DELINK
 #define CROSSPOINT_BOARD_NAME "delink"
+#elif FREEINK_DEVICE_ONEPAGE
+#define CROSSPOINT_BOARD_NAME "onepage"
 #else
 #error "FirmwareBoardTag: no FREEINK_DEVICE_* flag set; cannot derive board name"
 #endif

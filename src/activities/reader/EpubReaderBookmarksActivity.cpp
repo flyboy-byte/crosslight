@@ -33,9 +33,7 @@ void EpubReaderBookmarksActivity::onEnter() {
     return;
   }
 
-  if (!BookmarkFile::load(epubPath, bookmarks)) {
-    bookmarks.shrink_to_fit();
-  }
+  BookmarkFile::load(epubPath, bookmarks);  // clears `bookmarks` first; a missing file leaves it empty
   LOG_DBG("EPB", "Loaded %d bookmarks for book: %s", static_cast<int>(bookmarks.size()), epubPath.c_str());
   rebuildBookmarkRowItems();
 }
@@ -169,10 +167,14 @@ void EpubReaderBookmarksActivity::startRename() {
     }
     std::string previousName = std::move(bookmarks[renameIndex].name);
     bookmarks[renameIndex].name = std::get<KeyboardResult>(result.data).text;
+    // The name is synced, so the bookmark must be uploaded again.
+    const bool previousSynced = bookmarks[renameIndex].synced;
+    bookmarks[renameIndex].synced = false;
     rebuildBookmarkRowItems();
     if (!BookmarkFile::save(epubPath, bookmarks)) {
       LOG_ERR("EPB", "Failed to save bookmarks after rename");
       bookmarks[renameIndex].name = std::move(previousName);
+      bookmarks[renameIndex].synced = previousSynced;
       rebuildBookmarkRowItems();
     }
     requestUpdate();
@@ -248,13 +250,7 @@ void EpubReaderBookmarksActivity::deleteSelectedBookmark() {
 
 void EpubReaderBookmarksActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  // Content: the safe area minus the title band render() paints.
-  screen.setContentMarginFromScreen(fui::Insets{
-      static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
-      static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  screen.setContentMarginFromScreen(safeAreaContentMargin(renderer));
 
   if (bookmarks.empty()) {
     screen.centeredText(tr(STR_NO_BOOKMARKS), screen.theme().bodyText);
@@ -271,7 +267,7 @@ void EpubReaderBookmarksActivity::buildScreen(UiScreen& screen) {
 
   // bookmarkSubtitles/bookmarkRowItems are built once whenever `bookmarks`
   // changes (see rebuildBookmarkRowItems()) and reused here on every repaint.
-  fui::ListProps props;
+  fui::ListProps props = makeListProps();
   props.items = bookmarkRowItems.data();
   props.count = static_cast<uint16_t>(bookmarkRowItems.size());
   props.action = ACTION_ROW;

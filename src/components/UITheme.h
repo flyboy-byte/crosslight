@@ -30,6 +30,10 @@ class UITheme {
   static Rect getContentArea(const GfxRenderer& renderer);
   Rect getScreenSafeArea(const GfxRenderer& renderer, bool hasFrontButtonHints = false,
                          bool hasSideButtonHints = false);
+  // Header rect for GUI.drawHeader() on a screen laid out in getScreenSafeArea():
+  // clear of the button hints but NOT inset for the bezel, since the header band
+  // applies the board's viewable insets itself.
+  Rect getHeaderRect(const GfxRenderer& renderer, bool hasFrontButtonHints = false, bool hasSideButtonHints = false);
   static void drawCenteredText(const GfxRenderer& renderer, Rect screen, int fontId, int y, const char* text,
                                bool black = true, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   // Wraps only overflowing text, then aligns the complete line block within bounds.
@@ -46,6 +50,11 @@ class UITheme {
   static UIIcon getFileIcon(const std::string& filename);
   static int getStatusBarHeight();
   static int getProgressBarHeight();
+  static int getReaderStatusBarHeight();
+  // The board's statusBarOffsetY for the current orientation. The drop is tuned
+  // for the panel's bottom edge; an edge with a smaller inset gets less, so the
+  // status line keeps the same distance from the screen edge.
+  static int getStatusBarOffsetY(const GfxRenderer& renderer);
 
  private:
   BaseTheme fallbackTheme;
@@ -53,7 +62,7 @@ class UITheme {
   std::unique_ptr<BaseTheme> currentTheme;
   mutable ThemeMetrics adjustedMetrics;
   mutable bool metricsValid = false;
-  mutable bool metricsForTouch = false;
+  mutable bool metricsForHiddenHints = false;
 };
 
 // Helper macro to access current theme

@@ -1,6 +1,7 @@
 #include "KeyboardEntryActivity.h"
 
 #include <BidiUtils.h>
+#include <BoardConfig.h>
 #include <HalGPIO.h>
 #include <I18n.h>
 
@@ -226,6 +227,26 @@ void KeyboardEntryActivity::moveSelectionCol(const int delta) {
   selCol = (selCol + delta + cols) % cols;
 }
 
+// Walk the whole grid in reading order: step along the row, and roll into the
+// neighbouring row's near edge at either end. Keeps every key reachable from one
+// button pair. Traversal is linear, so a far key costs proportionally many
+// presses — add auto-repeat here if that becomes the complaint.
+void KeyboardEntryActivity::moveSelectionLinear(const int delta) {
+  const fui::KeyboardLayout& layout = currentLayout();
+  if (layout.rowCount == 0 || selRow < 0 || selRow >= layout.rowCount) return;
+  const int cols = layout.rows[selRow].count;
+  if (cols <= 0) return;
+  const int next = selCol + delta;
+  if (next >= 0 && next < cols) {
+    selCol = next;
+    return;
+  }
+  selRow = (selRow + delta + layout.rowCount) % layout.rowCount;
+  const int newCols = layout.rows[selRow].count;
+  selCol = delta > 0 ? 0 : (newCols > 0 ? newCols - 1 : 0);
+  clampSelection();
+}
+
 bool KeyboardEntryActivity::syncSelectionToValue(const int16_t value) {
   const fui::KeyboardLayout& layout = currentLayout();
   for (int r = 0; r < layout.rowCount; r++) {
@@ -371,14 +392,11 @@ std::string KeyboardEntryActivity::displayTextForCurrentState() const {
     return displayText;
   }
 
-  size_t revealPos;
-  if (cursorMode) {
-    revealPos = text.length();  // no reveal in displayText; block draws actual char directly
-  } else {
-    revealPos = (text.length() > 0 && cursorPos > 0) ? cursorPos - 1 : std::string::npos;
-  }
+  // Keep byte offsets aligned with text, but never reveal a lone UTF-8 byte.
+  const size_t revealEnd = cursorMode ? 0 : std::min(cursorPos, text.length());
+  const size_t revealStart = utf8Prev(text, revealEnd);
   for (size_t i = 0; i < displayText.length(); i++) {
-    if (i != revealPos) {
+    if (i < revealStart || i >= revealEnd) {
       displayText[i] = '*';
     }
   }
@@ -466,20 +484,12 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   int lineStartIdx = 0;
   int lineY = inputStartY;
-  int lastLineStartIdx = 0;
-  int lastLineEndIdx = static_cast<int>(displayText.length());
-  int lastLineStartX = textLeft;
-  int lastLineWidth = 0;
 
   while (true) {
     const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
     const int textWidth = measureRange(displayText, lineStartIdx, lineEndIdx);
     const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
     const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
-    lastLineStartIdx = lineStartIdx;
-    lastLineEndIdx = lineEndIdx;
-    lastLineStartX = lineStartX;
-    lastLineWidth = textWidth;
 
     if (y >= lineY - metrics.verticalSpacing && y < lineY + lineHeight + metrics.verticalSpacing) {
       if (x <= lineStartX) {
@@ -510,23 +520,19 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
     }
 
     if (lineEndIdx == static_cast<int>(displayText.length())) {
-      break;
+      const int underlineBottom = lineY + lineHeight + metrics.verticalSpacing + 8;
+      if (y >= inputStartY - metrics.verticalSpacing && y < underlineBottom && x >= textLeft &&
+          x < textLeft + maxLineWidth + toggleReserve) {
+        const bool insideText = x < lineStartX + textWidth;
+        position = static_cast<size_t>(insideText == isRtl ? lineEndIdx : lineStartIdx);
+        return true;
+      }
+      return false;
     }
 
     lineY += lineHeight;
     lineStartIdx = lineEndIdx;
   }
-
-  const int underlineBottom = lineY + lineHeight + metrics.verticalSpacing + 8;
-  if (y >= inputStartY - metrics.verticalSpacing && y < underlineBottom && x >= textLeft &&
-      x < textLeft + maxLineWidth + toggleReserve) {
-    const bool isRtl = rangeIsRtl(displayText, lastLineStartIdx, lastLineEndIdx);
-    const bool insideText = x < lastLineStartX + lastLineWidth;
-    position = static_cast<size_t>(insideText == isRtl ? lastLineEndIdx : lastLineStartIdx);
-    return true;
-  }
-
-  return false;
 }
 
 fui::Rect KeyboardEntryActivity::keyboardRect() const {
@@ -607,7 +613,7 @@ void KeyboardEntryActivity::loop() {
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
     if (upHeld && !upLongHandled && !cursorMode) {
-      moveSelectionRow(-1);
+      BoardConfig::hasHorizontalKeys() ? moveSelectionRow(-1) : moveSelectionLinear(-1);
       requestUpdate();
     }
     upHeld = false;
@@ -630,7 +636,7 @@ void KeyboardEntryActivity::loop() {
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
     if (downHeld && !downLongHandled && !cursorMode) {
-      moveSelectionRow(1);
+      BoardConfig::hasHorizontalKeys() ? moveSelectionRow(1) : moveSelectionLinear(1);
       requestUpdate();
     }
     downHeld = false;
